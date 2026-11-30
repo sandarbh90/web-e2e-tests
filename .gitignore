@@ -1,0 +1,8 @@
+target/
+.deps/
+# Agents are installed from the copilot-agents repo (user-level locally, copied in Jenkins) - not versioned here
+.github/agents/
+.idea/
+*.iml
+.playwright-mcp/
+.env
