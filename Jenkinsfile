@@ -1,14 +1,14 @@
 // web-e2e-tests pipeline
 //   1. installs core-ui into the local Maven repo
 //   2. runs the Cucumber suite headless
-//   3. on failures: runs the fix-failure agent, re-checks, then pr-agent raises a PR (never merges)
+//   3. on failures: Claude Code runs the fix-failure agent, then pr-agent raises a PR (never merges)
 //
 // Works on a Jenkins controller running on macOS/Linux (sh) or Windows (bat).
 // Jenkins credentials expected (Manage Jenkins > Credentials > System > Global):
-//   github-https  - Username with password: GitHub username + fine-grained PAT   (git clone/push)
-//   github-pat    - Secret text: the same fine-grained PAT                         (gh CLI, pr-agent)
-//   copilot-pat   - Secret text: the same PAT (needs "Copilot Requests" account permission)
-//   app-test-user - (optional) Username with password for your application under test
+//   github-https      - Username with password: GitHub username + fine-grained PAT (git clone/push)
+//   github-pat        - Secret text: the same fine-grained PAT                       (gh CLI, pr-agent)
+//   claude-oauth-token - Secret text: token from `claude setup-token` (Claude Pro/Max)  (Claude Code)
+//   app-test-user     - (optional) Username with password for your application under test
 
 def run(String cmd) {
     if (isUnix()) { sh cmd } else { bat cmd }
@@ -29,16 +29,19 @@ pipeline {
     parameters {
         string(name: 'TAGS', defaultValue: '', description: 'Cucumber tag expression, e.g. @smoke or "@SCRUM-12 and not @wip". Empty = all.')
         string(name: 'BASE_URL', defaultValue: '', description: 'Override base.url. Empty = value in config.properties.')
-        booleanParam(name: 'AUTO_FIX', defaultValue: true, description: 'On failure run fix-failure + pr-agent (uses Copilot credits).')
+        booleanParam(name: 'AUTO_FIX', defaultValue: true, description: 'On failure run fix-failure + pr-agent with Claude Code (uses your Claude plan's usage).')
         string(name: 'MAX_FAILURES_TO_FIX', defaultValue: '5', description: 'Skip auto-fix if more scenarios than this failed (likely an outage, not broken tests).')
     }
 
     environment {
         GITHUB_OWNER  = 'CHANGE_ME_GITHUB_USERNAME'
         CORE_UI_REPO  = "https://github.com/${GITHUB_OWNER}/core-ui.git"
-        AGENTS_REPO   = "https://github.com/${GITHUB_OWNER}/copilot-agents.git"
+        AGENTS_REPO   = "https://github.com/${GITHUB_OWNER}/claude-agents.git"
         BASE_BRANCH   = 'main'
         HEADLESS      = 'true'
+        // Spend caps per agent run (USD) - Claude Code stops when it reaches them
+        FIX_BUDGET_USD = '3'
+        PR_BUDGET_USD  = '0.5'
     }
 
     options {
@@ -47,7 +50,7 @@ pipeline {
         timeout(time: 60, unit: 'MINUTES')
     }
 
-    // Copilot Free has a small monthly allowance - keep scheduled runs modest.
+    // Each auto-fix run uses your Claude Pro usage - keep scheduled runs modest.
     triggers {
         cron('H 7 * * 1-5')   // weekdays around 07:00
     }
@@ -92,21 +95,28 @@ pipeline {
                 }
             }
             steps {
-                dir('.deps/copilot-agents') {
+                dir('.deps/claude-agents') {
                     git url: env.AGENTS_REPO, branch: 'main', credentialsId: 'github-https'
                 }
                 script {
                     if (isUnix()) {
-                        sh 'mkdir -p .github/agents && cp .deps/copilot-agents/agents/*.agent.md .github/agents/'
+                        sh 'mkdir -p .claude/agents && cp .deps/claude-agents/agents/*.md .claude/agents/'
                     } else {
                         bat '''
-                            if not exist .github\\agents mkdir .github\\agents
-                            copy /Y .deps\\copilot-agents\\agents\\*.agent.md .github\\agents\\
+                            if not exist .claude\\agents mkdir .claude\\agents
+                            copy /Y .deps\\claude-agents\\agents\\*.md .claude\\agents\\
                         '''
                     }
                 }
-                withCredentials([string(credentialsId: 'copilot-pat', variable: 'COPILOT_GITHUB_TOKEN')]) {
-                    run 'copilot -p "Fix the failing scenarios listed in target/rerun.txt, following your instructions exactly. Write target/autofix-report.md." --agent=fix-failure --allow-all-tools --additional-mcp-config @.deps/copilot-agents/mcp/copilot-cli-mcp-config.json --share=target/fix-failure-session.md'
+                withCredentials([string(credentialsId: 'claude-oauth-token', variable: 'CLAUDE_CODE_OAUTH_TOKEN')]) {
+                    run 'claude -p "Fix the failing scenarios listed in target/rerun.txt, following your instructions exactly. Write target/autofix-report.md." ' +
+                        '--agent fix-failure ' +
+                        '--mcp-config .deps/claude-agents/mcp/ci-mcp.json --strict-mcp-config ' +
+                        '--permission-mode acceptEdits --permission-prompts none ' +
+                        '--allowedTools "Bash(mvn *),mcp__playwright" ' +
+                        '--disallowedTools "Bash(git *),Bash(gh *)" ' +
+                        "--max-budget-usd ${env.FIX_BUDGET_USD} " +
+                        '--output-format json > target/fix-failure-result.json'
                 }
             }
         }
@@ -120,10 +130,16 @@ pipeline {
             }
             steps {
                 withCredentials([
-                    string(credentialsId: 'copilot-pat', variable: 'COPILOT_GITHUB_TOKEN'),
+                    string(credentialsId: 'claude-oauth-token', variable: 'CLAUDE_CODE_OAUTH_TOKEN'),
                     string(credentialsId: 'github-pat', variable: 'GH_TOKEN')
                 ]) {
-                    run 'copilot -p "Raise a pull request for the test fixes described in target/autofix-report.md, following your instructions exactly." --agent=pr-agent --allow-all-tools --share=target/pr-agent-session.md'
+                    run 'claude -p "Raise a pull request for the test fixes described in target/autofix-report.md, following your instructions exactly." ' +
+                        '--agent pr-agent --strict-mcp-config ' +
+                        '--permission-mode acceptEdits --permission-prompts none ' +
+                        '--allowedTools "Bash(git *),Bash(gh *)" ' +
+                        '--disallowedTools "Bash(git push --force *),Bash(git push -f *),Bash(gh pr merge *),Bash(git reset --hard *)" ' +
+                        "--max-budget-usd ${env.PR_BUDGET_USD} " +
+                        '--output-format json > target/pr-agent-result.json'
                 }
             }
         }
@@ -138,7 +154,7 @@ pipeline {
                 'target/rerun-initial.txt',
                 'target/autofix-report.md',
                 'target/pr-body.md',
-                'target/*-session.md',
+                'target/*-result.json',
                 'target/playwright-artifacts/**'
             ].join(',')
         }
