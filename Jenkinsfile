@@ -73,6 +73,14 @@ pipeline {
                     def urlArg = params.BASE_URL?.trim() ? "\"-Dbase.url=${params.BASE_URL.trim()}\"" : ''
                     int rc = shellCmdStatus("mvn -B clean test -Dheadless=true -DtestFailureIgnore=true ${tagArg} ${urlArg}")
 
+                    // Keep the original results: the fix-failure agent's re-runs overwrite cucumber-junit.xml
+                    if (fileExists('target/cucumber-junit.xml')) {
+                        writeFile file: 'target/initial-results/cucumber-junit.xml', text: readFile('target/cucumber-junit.xml')
+                    }
+                    if (fileExists('target/cucumber-report.html')) {
+                        writeFile file: 'target/initial-results/cucumber-report.html', text: readFile('target/cucumber-report.html')
+                    }
+
                     def failed = failedScenarios()
                     env.FAILED_COUNT = "${failed.size()}"
                     if (rc != 0 && failed.isEmpty()) {
@@ -136,7 +144,7 @@ pipeline {
                     string(credentialsId: 'github-pat', variable: 'GH_TOKEN')
                 ]) {
                     script {
-                        shellCmd('claude -p "Raise a pull request for the test fixes described in target/autofix-report.md, following your instructions exactly." ' +
+                        shellCmd("claude -p \"Raise a pull request for the test fixes described in target/autofix-report.md, following your instructions exactly. Base branch: ${env.BASE_BRANCH}. Build tag: ${env.BUILD_TAG}. Build URL: ${env.BUILD_URL}\" " +
                             '--agent pr-agent --strict-mcp-config ' +
                             '--permission-mode acceptEdits --permission-prompts none ' +
                             '--allowedTools "Bash(git *),Bash(gh *)" ' +
@@ -151,8 +159,9 @@ pipeline {
 
     post {
         always {
-            junit testResults: 'target/cucumber-junit.xml', allowEmptyResults: true
+            junit testResults: 'target/initial-results/cucumber-junit.xml', allowEmptyResults: true
             archiveArtifacts allowEmptyArchive: true, artifacts: [
+                'target/initial-results/**',
                 'target/cucumber-report.html',
                 'target/cucumber-report.json',
                 'target/rerun-initial.txt',
