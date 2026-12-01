@@ -29,7 +29,7 @@ pipeline {
     parameters {
         string(name: 'TAGS', defaultValue: '', description: 'Cucumber tag expression, e.g. @smoke or "@SCRUM-12 and not @wip". Empty = all.')
         string(name: 'BASE_URL', defaultValue: '', description: 'Override base.url. Empty = value in config.properties.')
-        booleanParam(name: 'AUTO_FIX', defaultValue: true, description: 'On failure run fix-failure + pr-agent with Claude Code (uses your Claude plan's usage).')
+         booleanParam(name: 'AUTO_FIX', defaultValue: true, description: 'On failure run fix-failure + pr-agent with Claude Code (uses your Claude Pro usage).')
         string(name: 'MAX_FAILURES_TO_FIX', defaultValue: '5', description: 'Skip auto-fix if more scenarios than this failed (likely an outage, not broken tests).')
     }
 
