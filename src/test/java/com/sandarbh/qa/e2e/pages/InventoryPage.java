@@ -4,16 +4,14 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.AriaRole;
 import com.sandarbh.qa.core.page.BasePage;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class InventoryPage extends BasePage {
 
     private final Locator heading = byTestId("title");
-    private final Locator firstProduct = byTestId("inventory-item").first();
-    private final Locator firstProductName = firstProduct.getByTestId("inventory-item-name");
-    private final Locator firstProductPrice = firstProduct.getByTestId("inventory-item-price");
-    private final Locator firstProductAddButton =
-            firstProduct.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Add to cart"));
-    private final Locator firstProductRemoveButton =
-            firstProduct.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Remove"));
+    // Product cards are plain divs with no ARIA role or label, so the test id is used.
+    private final Locator products = byTestId("inventory-item");
     // The cart button's accessible name changes with its contents ("Cart, empty" / "Cart, 1 items"),
     // and a partial name "Cart" would also match "Add to cart", so the stable test id is used instead.
     private final Locator cartLink = byTestId("shopping-cart-link");
@@ -25,10 +23,22 @@ public class InventoryPage extends BasePage {
 
     /** Adds the first product in the list to the cart and returns what was added. */
     public Product addFirstProductToCart() {
-        Product product = new Product(text(firstProductName), text(firstProductPrice));
-        click(firstProductAddButton);
-        assertVisible(firstProductRemoveButton);
-        return product;
+        return addFirstProductsToCart(1).get(0);
+    }
+
+    /** Adds the first {@code count} products in the list to the cart and returns what was added, in list order. */
+    public List<Product> addFirstProductsToCart(int count) {
+        List<Product> added = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            Locator card = products.nth(i);
+            Product product = new Product(
+                    text(card.getByTestId("inventory-item-name")),
+                    text(card.getByTestId("inventory-item-price")));
+            click(card.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Add to cart")));
+            assertVisible(card.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Remove")));
+            added.add(product);
+        }
+        return added;
     }
 
     public void openCart() {
