@@ -7,7 +7,7 @@ import com.sandarbh.qa.core.page.BasePage;
 /** Sample page object - shows the conventions the playwright-test agent follows. */
 public class LoginPage extends BasePage {
 
-    private final Locator username = byPlaceholder("User name");
+    private final Locator username = byRole(AriaRole.TEXTBOX, "Username");
     private final Locator password = byPlaceholder("Password");
     private final Locator loginButton = byRole(AriaRole.BUTTON, "Login");
     private final Locator error = byTestId("error");
