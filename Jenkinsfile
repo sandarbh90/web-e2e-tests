@@ -10,11 +10,11 @@
 //   claude-oauth-token - Secret text: token from `claude setup-token` (Claude Pro/Max)  (Claude Code)
 //   app-test-user     - (optional) Username with password for your application under test
 
-def run(String cmd) {
+def shellCmd(String cmd) {
     if (isUnix()) { sh cmd } else { bat cmd }
 }
 
-def runStatus(String cmd) {
+def shellCmdStatus(String cmd) {
     return isUnix() ? sh(script: cmd, returnStatus: true) : bat(script: cmd, returnStatus: true)
 }
 
@@ -29,12 +29,12 @@ pipeline {
     parameters {
         string(name: 'TAGS', defaultValue: '', description: 'Cucumber tag expression, e.g. @smoke or "@SCRUM-12 and not @wip". Empty = all.')
         string(name: 'BASE_URL', defaultValue: '', description: 'Override base.url. Empty = value in config.properties.')
-         booleanParam(name: 'AUTO_FIX', defaultValue: true, description: 'On failure run fix-failure + pr-agent with Claude Code (uses your Claude Pro usage).')
+        booleanParam(name: 'AUTO_FIX', defaultValue: true, description: 'On failure run fix-failure + pr-agent with Claude Code (uses your Claude Pro usage).')
         string(name: 'MAX_FAILURES_TO_FIX', defaultValue: '5', description: 'Skip auto-fix if more scenarios than this failed (likely an outage, not broken tests).')
     }
 
     environment {
-        GITHUB_OWNER  = 'CHANGE_ME_GITHUB_USERNAME'
+        GITHUB_OWNER  = 'sandarbh90'
         CORE_UI_REPO  = "https://github.com/${GITHUB_OWNER}/core-ui.git"
         AGENTS_REPO   = "https://github.com/${GITHUB_OWNER}/claude-agents.git"
         BASE_BRANCH   = 'main'
@@ -61,7 +61,7 @@ pipeline {
             steps {
                 dir('.deps/core-ui') {
                     git url: env.CORE_UI_REPO, branch: 'main', credentialsId: 'github-https'
-                    run 'mvn -B -q clean install -DskipTests'
+                    script { shellCmd 'mvn -B -q clean install -DskipTests' }
                 }
             }
         }
@@ -71,7 +71,7 @@ pipeline {
                 script {
                     def tagArg = params.TAGS?.trim() ? "\"-Dcucumber.filter.tags=${params.TAGS.trim()}\"" : ''
                     def urlArg = params.BASE_URL?.trim() ? "\"-Dbase.url=${params.BASE_URL.trim()}\"" : ''
-                    int rc = runStatus("mvn -B clean test -Dheadless=true -DtestFailureIgnore=true ${tagArg} ${urlArg}")
+                    int rc = shellCmdStatus("mvn -B clean test -Dheadless=true -DtestFailureIgnore=true ${tagArg} ${urlArg}")
 
                     def failed = failedScenarios()
                     env.FAILED_COUNT = "${failed.size()}"
@@ -109,14 +109,16 @@ pipeline {
                     }
                 }
                 withCredentials([string(credentialsId: 'claude-oauth-token', variable: 'CLAUDE_CODE_OAUTH_TOKEN')]) {
-                    run 'claude -p "Fix the failing scenarios listed in target/rerun.txt, following your instructions exactly. Write target/autofix-report.md." ' +
-                        '--agent fix-failure ' +
-                        '--mcp-config .deps/claude-agents/mcp/ci-mcp.json --strict-mcp-config ' +
-                        '--permission-mode acceptEdits --permission-prompts none ' +
-                        '--allowedTools "Bash(mvn *),mcp__playwright" ' +
-                        '--disallowedTools "Bash(git *),Bash(gh *)" ' +
-                        "--max-budget-usd ${env.FIX_BUDGET_USD} " +
-                        '--output-format json > target/fix-failure-result.json'
+                    script {
+                        shellCmd('claude -p "Fix the failing scenarios listed in target/rerun.txt, following your instructions exactly. Write target/autofix-report.md." ' +
+                            '--agent fix-failure ' +
+                            '--mcp-config .deps/claude-agents/mcp/ci-mcp.json --strict-mcp-config ' +
+                            '--permission-mode acceptEdits --permission-prompts none ' +
+                            '--allowedTools "Bash(mvn *),mcp__playwright" ' +
+                            '--disallowedTools "Bash(git *),Bash(gh *)" ' +
+                            "--max-budget-usd ${env.FIX_BUDGET_USD} " +
+                            '--output-format json > target/fix-failure-result.json')
+                    }
                 }
             }
         }
@@ -133,13 +135,15 @@ pipeline {
                     string(credentialsId: 'claude-oauth-token', variable: 'CLAUDE_CODE_OAUTH_TOKEN'),
                     string(credentialsId: 'github-pat', variable: 'GH_TOKEN')
                 ]) {
-                    run 'claude -p "Raise a pull request for the test fixes described in target/autofix-report.md, following your instructions exactly." ' +
-                        '--agent pr-agent --strict-mcp-config ' +
-                        '--permission-mode acceptEdits --permission-prompts none ' +
-                        '--allowedTools "Bash(git *),Bash(gh *)" ' +
-                        '--disallowedTools "Bash(git push --force *),Bash(git push -f *),Bash(gh pr merge *),Bash(git reset --hard *)" ' +
-                        "--max-budget-usd ${env.PR_BUDGET_USD} " +
-                        '--output-format json > target/pr-agent-result.json'
+                    script {
+                        shellCmd('claude -p "Raise a pull request for the test fixes described in target/autofix-report.md, following your instructions exactly." ' +
+                            '--agent pr-agent --strict-mcp-config ' +
+                            '--permission-mode acceptEdits --permission-prompts none ' +
+                            '--allowedTools "Bash(git *),Bash(gh *)" ' +
+                            '--disallowedTools "Bash(git push --force *),Bash(git push -f *),Bash(gh pr merge *),Bash(git reset --hard *)" ' +
+                            "--max-budget-usd ${env.PR_BUDGET_USD} " +
+                            '--output-format json > target/pr-agent-result.json')
+                    }
                 }
             }
         }
