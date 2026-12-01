@@ -1,0 +1,10 @@
+{
+  "extraKnownMarketplaces": {
+    "sandarbh-qa": {
+      "source": { "source": "github", "repo": "sandarbh90/claude-agents" }
+    }
+  },
+  "enabledPlugins": {
+    "qa-agents@sandarbh-qa": true
+  }
+}

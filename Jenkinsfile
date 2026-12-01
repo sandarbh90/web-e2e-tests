@@ -4,6 +4,7 @@
 //   3. on failures: Claude Code runs the fix-failure agent, then pr-agent raises a PR (never merges)
 //
 // Works on a Jenkins controller running on macOS/Linux (sh) or Windows (bat).
+// Agents come from the qa-agents plugin in the claude-agents repo (loaded with --plugin-dir).
 // Jenkins credentials expected (Manage Jenkins > Credentials > System > Global):
 //   github-https      - Username with password: GitHub username + fine-grained PAT (git clone/push)
 //   github-pat        - Secret text: the same fine-grained PAT                       (gh CLI, pr-agent)
@@ -106,20 +107,10 @@ pipeline {
                 dir('.deps/claude-agents') {
                     git url: env.AGENTS_REPO, branch: 'main', credentialsId: 'github-https'
                 }
-                script {
-                    if (isUnix()) {
-                        sh 'mkdir -p .claude/agents && cp .deps/claude-agents/agents/*.md .claude/agents/'
-                    } else {
-                        bat '''
-                            if not exist .claude\\agents mkdir .claude\\agents
-                            copy /Y .deps\\claude-agents\\agents\\*.md .claude\\agents\\
-                        '''
-                    }
-                }
                 withCredentials([string(credentialsId: 'claude-oauth-token', variable: 'CLAUDE_CODE_OAUTH_TOKEN')]) {
                     script {
                         shellCmd('claude -p "Fix the failing scenarios listed in target/rerun.txt, following your instructions exactly. Write target/autofix-report.md." ' +
-                            '--agent fix-failure ' +
+                            '--plugin-dir .deps/claude-agents/plugins/qa-agents --agent qa-agents:fix-failure ' +
                             '--mcp-config .deps/claude-agents/mcp/ci-mcp.json --strict-mcp-config ' +
                             '--permission-mode acceptEdits --permission-prompts none ' +
                             '--allowedTools "Bash(mvn *),mcp__playwright" ' +
@@ -145,7 +136,7 @@ pipeline {
                 ]) {
                     script {
                         shellCmd("claude -p \"Raise a pull request for the test fixes described in target/autofix-report.md, following your instructions exactly. Base branch: ${env.BASE_BRANCH}. Build tag: ${env.BUILD_TAG}. Build URL: ${env.BUILD_URL}\" " +
-                            '--agent pr-agent --strict-mcp-config ' +
+                            '--plugin-dir .deps/claude-agents/plugins/qa-agents --agent qa-agents:pr-agent --strict-mcp-config ' +
                             '--permission-mode acceptEdits --permission-prompts none ' +
                             '--allowedTools "Bash(git *),Bash(gh *)" ' +
                             '--disallowedTools "Bash(git push --force *),Bash(git push -f *),Bash(gh pr merge *),Bash(git reset --hard *)" ' +
