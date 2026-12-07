@@ -13,7 +13,7 @@ public class CartPage extends BasePage {
     private final Locator checkoutButton = byRole(AriaRole.BUTTON, "Checkout");
     // Cart lines and the cart badge are plain divs/spans with no ARIA role or label, so test ids are used.
     private final Locator lineItems = byTestId("inventory-item");
-    private final Locator cartBadge = byTestId("shopping-cart-badge1");
+    private final Locator cartBadge = byTestId("shopping-cart-badge");
 
     public void shouldBeDisplayed() {
         assertUrlMatches(".*/cart\\.html");
