@@ -10,5 +10,5 @@ Feature: Page title after login
     Given the user is on the login page
     When the user logs in with valid credentials
     Then the products page is displayed
-    And the browser tab title is "Swag Labs"
-    And the header logo reads "Swag Labs"
+    And the browser tab title is "Swag Labs1"
+    And the header logo reads "Swag Labs1"
