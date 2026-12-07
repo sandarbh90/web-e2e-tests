@@ -17,7 +17,7 @@ public class InventoryPage extends BasePage {
     private final Locator cartLink = byTestId("shopping-cart-link");
 
     // The header logo is a plain div with no role, label or test id; its visible text is the only stable handle.
-    private final Locator headerLogo = byText("Swag Labs");
+    private final Locator headerLogo = byText("Swag Labs1");
 
     public void shouldHaveBrowserTabTitle(String expected) {
         assertTitle(expected);
