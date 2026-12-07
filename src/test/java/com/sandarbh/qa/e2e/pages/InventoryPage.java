@@ -16,6 +16,17 @@ public class InventoryPage extends BasePage {
     // and a partial name "Cart" would also match "Add to cart", so the stable test id is used instead.
     private final Locator cartLink = byTestId("shopping-cart-link");
 
+    // The header logo is a plain div with no role, label or test id; its visible text is the only stable handle.
+    private final Locator headerLogo = byText("Swag Labs");
+
+    public void shouldHaveBrowserTabTitle(String expected) {
+        assertTitle(expected);
+    }
+
+    public void shouldShowHeaderLogo(String expected) {
+        assertText(headerLogo, expected);
+    }
+
     public void shouldBeDisplayed() {
         assertUrlMatches(".*/inventory\\.html");
         assertText(heading, "Products");

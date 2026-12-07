@@ -46,6 +46,16 @@ public class LoginSteps {
         inventory().shouldBeDisplayed();
     }
 
+    @Then("the browser tab title is {string}")
+    public void theBrowserTabTitleIs(String title) {
+        inventory().shouldHaveBrowserTabTitle(title);
+    }
+
+    @Then("the header logo reads {string}")
+    public void theHeaderLogoReads(String text) {
+        inventory().shouldShowHeaderLogo(text);
+    }
+
     @Then("the login error {string} is shown")
     public void theLoginErrorIsShown(String message) {
         login().shouldShowError(message);
