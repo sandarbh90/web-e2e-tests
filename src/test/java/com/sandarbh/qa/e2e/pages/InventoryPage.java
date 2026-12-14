@@ -55,7 +55,7 @@ public class InventoryPage extends BasePage {
     /** Asserts the price shown on the product card whose name is {@code productName} (e.g. "$49.99"). */
     public void shouldShowPriceFor(String productName, String expectedPrice) {
         Locator card = products.filter(new Locator.FilterOptions().setHasText(productName));
-        assertText(card.getByTestId("inventory-item-price1"), expectedPrice);
+        assertText(card.getByTestId("inventory-item-price"), expectedPrice);
     }
 
     public void openCart() {
