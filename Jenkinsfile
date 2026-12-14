@@ -109,7 +109,7 @@ pipeline {
                 }
                 withCredentials([string(credentialsId: 'claude-oauth-token', variable: 'CLAUDE_CODE_OAUTH_TOKEN')]) {
                     script {
-                        shellCmd('claude -p "Fix the failing scenarios listed in target/rerun.txt, following your instructions exactly. Write target/autofix-report.md." ' +
+                        shellCmd('claude -p "Fix only the failing scenarios listed in target/rerun-initial.txt, following your instructions exactly. Re-run only those scenarios, never the whole suite. Write target/autofix-report.md." ' +
                             '--plugin-dir .deps/claude-agents/plugins/qa-agents --agent qa-agents:fix-failure ' +
                             '--mcp-config .deps/claude-agents/mcp/ci-mcp.json --strict-mcp-config ' +
                             '--permission-mode acceptEdits --permission-prompts none ' +
